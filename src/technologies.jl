@@ -256,7 +256,8 @@ function add_storage(mr::SubRun{MT,PS,RD,MS}) where {MT<:MarketType,PS <:Prosume
         Time = Time,
         GEN = [GEN[s, t] for s in S for t in T],
         mc = [mc[s][t] for s in S for t in T],
-        gmax = [gmax_storage[s] for s in S for t in T],
+        # discharge is bounded by g_max (see GEN above); gmax_storage bounds CHARGE only
+        gmax = [gmax[s] for s in S for t in T],
         CU = zeros(Int, length(S) * length(T)),
     ))
 

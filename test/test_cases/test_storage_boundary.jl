@@ -123,6 +123,67 @@ function test_storage_boundary()
             end
 
             # =========================================================================
+            # A reservoir with storage_power = 0 cannot pump: its only source of energy
+            # is the exogenous inflow. Same grid as above, with the pumped-storage plant
+            # replaced by such a reservoir (50 MWh/h inflow, empty at the start).
+            @testset "inflow-only reservoir (storage_power = 0)" begin
+                files = _storage_test_files()
+                dir = dirname(files[:plants])
+                write(files[:plants], """
+                    index,plant_type,node,g_max,eta,storage_capacity,lat,lon,storage_power
+                    wind1,windnd,n1,200,1,0,49.0,9.0,
+                    coal1,coal,n2,50,1,0,51.0,10.0,
+                    res1,reservoir,n1,100,1,300,49.5,9.5,0
+                    """)
+                write(files[:types], """
+                    index,dispatchable,storage,fuel_price,co2content,prosumer,color
+                    coal,1,0,25,0,0,#754937
+                    windnd,0,0,0,0,0,#518696
+                    reservoir,1,1,1,0,0,#0000ff
+                    """)
+                files[:inflow] = joinpath(dir, "inflow.csv")
+                write(files[:inflow], "res1\n50\n50\n50\n50\n")
+
+                res_params = load_data(files)
+                @test res_params.sets.S == ["res1"]
+                @test !("res1" in res_params.sets.DISP)
+                @test res_params.gmax_storage["res1"] == 0.0
+
+                setup = ModelSetup(
+                    TimeHorizon = TimeHorizon(stop = 4, split = 2),
+                    MarketType = ZonalMarket(),
+                    StorageBoundary = CarryOverStorage(start_share = 0.0),
+                )
+                mr = ModelRun(res_params, setup, solver;
+                    resultdir = tmpdir, scenarioname = "reservoir", overwrite = true)
+                POMATWO.run(mr)
+                results = DataFiles(joinpath(tmpdir, "reservoir"))
+
+                @test isempty(check_infeasibility(results))
+                @test sum(results.ZonalMarketBalance.LL) ≈ 0 atol = 1e-6
+
+                sto = sort(filter(r -> r.index == "res1", results.STO_LVL), :Time)
+                gen = sort(filter(r -> r.index == "res1", results.GEN), :Time)
+                charge = sort(filter(r -> r.index == "res1", results.CHARGE), :Time)
+
+                # never pumps, although wind has a surplus it must curtail in split 1
+                @test all(abs.(charge.CHARGE) .<= 1e-6)
+                wind = filter(r -> r.index == "wind1" && r.Time in (1, 2), results.GEN)
+                @test sum(wind.CU) > 1e-6
+
+                # level is driven by inflow alone: lvl(t) = lvl(t-1) - GEN(t) + inflow(t)
+                prev = 0.0
+                for t in 1:4
+                    @test sto.STO_LVL[t] ≈ prev - gen.GEN[t] + 50 atol = 1e-6
+                    prev = sto.STO_LVL[t]
+                end
+                @test sum(gen.GEN) <= 4 * 50 + 1e-6
+
+                # discharge is bounded by g_max, not by the (zero) storage_power
+                @test all(gen.gmax .≈ 100)
+            end
+
+            # =========================================================================
             # Prosumer storage used to hardcode a cyclic-per-split level and a 0.9
             # round-trip efficiency, ignoring `StorageBoundary` and the plant's own `eta`.
             @testset "prosumer storage honours StorageBoundary and eta" begin

@@ -133,6 +133,60 @@ function test_data_reporting()
         POMATWO.add_plants!(POMATWO.Parameters(), plants, report, "test_plants")
         @test isempty(storage_errors(report))
         @test !report.has_errors
+
+        # Zero power with positive capacity is an inflow-only reservoir (charged solely
+        # through the :inflow series): valid, and the storage is kept
+        report = DataReport()
+        params = POMATWO.Parameters()
+        plants.storage_capacity = [0.0, 300.0]
+        plants.storage_power = [missing, 0.0]
+        POMATWO.add_plants!(params, plants, report, "test_plants")
+        @test isempty(storage_errors(report))
+        @test !report.has_errors
+        @test params.storage["p2"] == 300.0
+        @test params.gmax_storage["p2"] == 0.0
+    end
+
+    @testset "Storage power without storage capacity" begin
+        capacity_errors(r) = filter(i -> i.category == "missing_storage_capacity", get_errors(r))
+
+        # Power given, capacity missing: storage would be silently dropped
+        report = DataReport()
+        plants = DataFrame(
+            index = ["p1", "p2"],
+            plant_type = ["coal", "battery"],
+            node = ["n1", "n2"],
+            g_max = [100.0, 50.0],
+            eta = [0.4, 0.9],
+            storage_capacity = [missing, missing],
+            storage_power = [missing, 50.0]
+        )
+        POMATWO.add_plants!(POMATWO.Parameters(), plants, report, "test_plants")
+        @test report.has_errors
+        errs = capacity_errors(report)
+        @test length(errs) == 1
+        @test occursin("p2", only(errs).message)
+
+        # storage_capacity column absent altogether
+        report = DataReport()
+        POMATWO.add_plants!(POMATWO.Parameters(), select(plants, Not(:storage_capacity)),
+                            report, "test_plants")
+        @test length(capacity_errors(report)) == 1
+
+        # Zero power with missing capacity describes no storage at all and must not be flagged
+        report = DataReport()
+        plants.storage_power = [0.0, 0.0]
+        POMATWO.add_plants!(POMATWO.Parameters(), plants, report, "test_plants")
+        @test isempty(capacity_errors(report))
+        @test !report.has_errors
+
+        # Zero capacity with positive power is the "no storage" convention (CS_15_01)
+        report = DataReport()
+        plants.storage_capacity = [0.0, 0.0]
+        plants.storage_power = [0.0, 50.0]
+        POMATWO.add_plants!(POMATWO.Parameters(), plants, report, "test_plants")
+        @test isempty(capacity_errors(report))
+        @test !report.has_errors
     end
 
     @testset "Integration Test with Sample Data" begin

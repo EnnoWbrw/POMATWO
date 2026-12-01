@@ -27,8 +27,8 @@ One row per power plant.
 | `node`             | ✔        | String  | Node the plant is connected to. |
 | `g_max`            | ✔        | Float   | Maximum generation capacity (MW). Must be positive. |
 | `eta`              | ✔        | Float   | Efficiency factor. Must be in [0, 1]. |
-| `storage_capacity` | optional | Float   | Storage energy capacity (MWh). Both `storage_capacity` **and** `storage_power` must be present and non-missing together to activate storage for this plant. A positive `storage_capacity` without `storage_power` is reported as a `missing_storage_power` error. |
-| `storage_power`    | optional | Float   | Maximum charge/discharge power of the storage unit (MW). See `storage_capacity`. |
+| `storage_capacity` | optional | Float   | Storage energy capacity (MWh). Both `storage_capacity` **and** `storage_power` must be present and non-missing together to activate storage for this plant. A positive `storage_capacity` without `storage_power` is reported as a `missing_storage_power` error, a positive `storage_power` without `storage_capacity` as a `missing_storage_capacity` error. `storage_capacity = 0` means no storage. |
+| `storage_power`    | optional | Float   | Maximum **charging** power of the storage unit (MW); discharge is bounded by `g_max`. See `storage_capacity`. `storage_power = 0` with a positive `storage_capacity` models a reservoir that cannot pump and is filled only through the inflow series, see [File Structure `:inflow`](@ref). |
 | `mc`               | optional | Float   | Marginal cost (€/MWh). Loaded as a fixed profile. Takes priority over the calculated marginal cost — if present, no calculation is performed for this plant. |
 | `availability`     | optional | Float   | Fixed availability factor in [0, 1]. Loaded as a fixed profile. Takes lowest priority; plant-level availability files (`:avail`) override this. |
 
