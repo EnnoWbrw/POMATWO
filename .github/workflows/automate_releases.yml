@@ -6,10 +6,11 @@ on:
       - main
     paths:
       - "Project.toml"
-      - ".github/workflows/release-from-project-toml.yml"
+      - ".github/workflows/automate_releases.yml"
 
 permissions:
   contents: write
+  actions: write  # dispatch CI on the new tag, see "Build versioned docs"
 
 jobs:
   release:
@@ -98,3 +99,13 @@ jobs:
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # A tag pushed with GITHUB_TOKEN triggers no workflow (GitHub blocks recursive
+      # runs), so CI never sees the tag and Documenter never deploys its versioned
+      # docs or moves `stable`. workflow_dispatch is the documented exception, and
+      # Documenter deploys a tag build for event `workflow_dispatch` too.
+      - name: Build versioned docs
+        if: steps.check_tag.outputs.exists == 'false'
+        run: gh workflow run CI.yml --ref "${{ steps.tag_name.outputs.tag }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
